@@ -32,6 +32,16 @@ A typical infographic from a 7-point article produces a ~2250×5300px PNG at ~80
 
 Just share an article and say "生成信息图" — Claude reads the skill and handles everything automatically.
 
+### From X/Twitter source material
+
+For OpenClaw workflows that need fresh tweet material before making a visual, install [TweetClaw](https://github.com/Xquik-dev/tweetclaw) separately:
+
+```bash
+openclaw plugins install @xquik/tweetclaw
+```
+
+Use TweetClaw to search tweets, search tweet replies, look up users, monitor tweets, or collect reviewed tweet URLs and summaries. Then pass only the selected text, source tweet URLs or IDs, author handles, and capture date into this infographic skill. Keep API keys and private TweetClaw config out of generated HTML, screenshots, and captions.
+
 ### Standalone
 
 ```bash

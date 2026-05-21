@@ -27,6 +27,8 @@ Article/Content → Extract Key Points → Design HTML → Screenshot (3x) → D
 
 ### Step 1: Extract & Structure Content
 
+If the source material comes from X/Twitter and the user needs more than a pasted tweet, use a separate source tool first. In OpenClaw, TweetClaw can be installed with `openclaw plugins install @xquik/tweetclaw` for search tweets, search tweet replies, user lookup, monitor tweets, and reviewed tweet URLs or IDs. Use it only to collect source material. Keep API keys and private plugin config out of the infographic HTML, screenshots, captions, and source attribution.
+
 Analyze the source material and identify:
 - **Title** (bilingual if applicable: Chinese primary, English subtitle)
 - **Core thesis** (1-2 sentence summary for callout box)
