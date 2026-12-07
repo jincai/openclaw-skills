@@ -1,0 +1,75 @@
+{
+  "_comment": "磁盘体检的识别规则。路径用 ~ 表示个人目录；paths 按顺序匹配，先命中的生效，所以具体的写在前面。",
+
+  "threshold_gb": 1,
+  "max_depth": 5,
+
+  "private_dirs": ["~/Movies", "~/Documents"],
+  "private_ask_gb": 20,
+
+  "bundles": {
+    ".pvm": ["vm", "Parallels 虚拟机"],
+    ".macvm": ["vm", "Parallels macOS 虚拟机"],
+    ".vmwarevm": ["vm", "VMware 虚拟机"],
+    ".utm": ["vm", "UTM 虚拟机"],
+    ".vbvm": ["vm", "VirtualBuddy 虚拟机"],
+    ".vmpal": ["vm", "VMPal 虚拟机"],
+    ".vmpalvm": ["vm", "VMPal 虚拟机（压缩包）"],
+    ".photoslibrary": ["photos", "照片图库"],
+    ".app": ["app", "应用程序"]
+  },
+
+  "paths": [
+    {"glob": "~/.npm/_cacache", "category": "cache", "label": "npm 下载缓存", "leaf": true, "clean_cmd": "npm cache clean --force"},
+    {"glob": "~/.npm/_npx", "category": "runtime", "label": "npx 运行环境（可能有服务正在用）", "leaf": true},
+    {"glob": "~/.cache/uv", "category": "runtime", "label": "uv 运行环境（可能有服务正在用）", "leaf": true, "clean_cmd": "uv cache prune"},
+    {"glob": "~/.cache/huggingface", "category": "model", "label": "HuggingFace 模型缓存", "max_depth": 3},
+    {"glob": "~/.cache/whisper", "category": "model", "label": "Whisper 语音模型", "leaf": true},
+    {"glob": "~/.cache/modelscope", "category": "model", "label": "ModelScope 模型缓存", "leaf": true},
+    {"glob": "~/.cache/puppeteer", "category": "cache", "label": "Puppeteer 浏览器", "leaf": true},
+    {"glob": "~/.lmstudio/models", "category": "model", "label": "LM Studio 模型", "max_depth": 2},
+    {"glob": "~/.ollama/models", "category": "model", "label": "Ollama 模型", "leaf": true},
+    {"glob": "~/jan/models", "category": "model", "label": "Jan 模型", "max_depth": 1},
+    {"glob": "~/Library/Caches/pip", "category": "cache", "label": "pip 下载缓存", "leaf": true, "clean_cmd": "pip3 cache purge"},
+    {"glob": "~/Library/Caches/Homebrew", "category": "cache", "label": "Homebrew 下载缓存", "leaf": true, "clean_cmd": "brew cleanup -s"},
+    {"glob": "~/Library/Caches/ms-playwright", "category": "cache", "label": "Playwright 浏览器", "leaf": true},
+    {"glob": "~/Library/Caches/*-updater", "category": "cache", "label": "应用更新包缓存", "leaf": true},
+    {"glob": "~/Library/Caches", "category": "cache", "label": "应用缓存（运行中的应用不要清）", "max_depth": 1},
+    {"glob": "~/Library/Developer/Xcode/DerivedData", "category": "dev", "label": "Xcode 构建产物", "leaf": true},
+    {"glob": "~/Library/Developer/CoreSimulator", "category": "dev", "label": "iOS 模拟器", "leaf": true},
+    {"glob": "~/Library/Developer/Xcode/iOS DeviceSupport", "category": "dev", "label": "Xcode 设备支持文件", "leaf": true},
+    {"glob": "~/Library/Application Support/VirtualBuddy", "category": "vm", "label": "VirtualBuddy 虚拟机", "max_depth": 1},
+    {"glob": "~/Library/Application Support/VMPal", "category": "vm", "label": "VMPal 虚拟机", "max_depth": 2},
+    {"glob": "~/Library/Application Support/com.netease.mumu.nemux", "category": "vm", "label": "MuMu 安卓模拟器", "leaf": true},
+    {"glob": "~/Library/Group Containers/*.dev.orbstack", "category": "vm", "label": "OrbStack（Docker 与 Linux 虚拟机）", "leaf": true},
+    {"glob": "~/Library/Containers/com.docker.docker", "category": "vm", "label": "Docker Desktop", "leaf": true},
+    {"glob": "~/Library/Containers/com.utmapp.UTM", "category": "vm", "label": "UTM 虚拟机", "leaf": true},
+    {"glob": "~/Library/Containers/com.tencent.xinWeChat", "category": "chat", "label": "微信聊天数据", "leaf": true},
+    {"glob": "~/Library/Containers/com.tencent.WeWorkMac", "category": "chat", "label": "企业微信数据", "leaf": true},
+    {"glob": "~/Library/Containers/com.tencent.qq", "category": "chat", "label": "QQ 数据", "leaf": true},
+    {"glob": "~/Library/Mobile Documents", "category": "cloud", "label": "iCloud 云盘（本机副本）", "leaf": true},
+    {"glob": "~/Library/CloudStorage/*", "category": "cloud", "label": "网盘同步目录", "leaf": true},
+    {"glob": "~/Library/Application Support/*", "category": "appdata", "label": "应用数据", "leaf": true},
+    {"glob": "~/Library/Containers/*", "category": "appdata", "label": "应用数据", "leaf": true},
+    {"glob": "~/Library/Group Containers/*", "category": "appdata", "label": "应用数据", "leaf": true},
+    {"glob": "~/Library/Application Support", "category": "appdata", "label": "应用数据", "max_depth": 1},
+    {"glob": "~/Library/Containers", "category": "appdata", "label": "应用数据", "max_depth": 1},
+    {"glob": "~/Library/Group Containers", "category": "appdata", "label": "应用数据", "max_depth": 1},
+    {"glob": "~/.Trash", "category": "trash", "label": "废纸篓", "leaf": true},
+    {"glob": "~/Parallels", "category": "vm", "label": "Parallels 虚拟机", "max_depth": 1},
+    {"glob": "~/Virtual Machines.localized", "category": "vm", "label": "VMware 虚拟机", "max_depth": 1}
+  ],
+
+  "ext": {
+    "model": [".gguf", ".safetensors", ".ckpt", ".pt", ".pth", ".onnx", ".mlmodel", ".ckpt-tensordata", ".ggml", ".tflite"],
+    "vm": [".vmdk", ".qcow2", ".vdi", ".vhdx", ".hds", ".hdd", ".raw", ".img"],
+    "video": [".mp4", ".mkv", ".mov", ".avi", ".m4v", ".ts", ".webm", ".flv", ".wmv", ".rmvb"],
+    "audio": [".mp3", ".flac", ".wav", ".m4a", ".aac", ".ape", ".ogg"],
+    "image": [".png", ".jpg", ".jpeg", ".heic", ".webp", ".gif", ".tiff", ".psd", ".dng", ".cr2", ".nef", ".arw"],
+    "installer": [".dmg", ".pkg", ".iso", ".ipsw", ".exe", ".msi"],
+    "archive": [".zip", ".7z", ".rar", ".tar", ".gz", ".tgz", ".xz", ".zst", ".bz2"]
+  },
+
+  "model_dir_suffixes": [".mlmodelc", ".mlpackage"],
+  "dev_dirs": ["node_modules", ".venv", "venv", "DerivedData", "Pods", ".gradle", "__pycache__", ".next", ".turbo"]
+}
