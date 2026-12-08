@@ -270,7 +270,9 @@ class Scanner(object):
         return self.walk(node, self.max_depth)
 
     # ---------- 生成条目 ----------
-    def emit(self, node, items, privates, ctx=None):
+    def emit(self, node, items, privates, rests, ctx=None):
+        """items：可按编号清理的条目；rests：某个目录下零散小项的合计，只展示不编号。
+        合计行的 path 是父目录，删它会连同单独列出的子项一起删，所以不能进 items。"""
         if node.private:
             privates.append(node)
             return
@@ -282,15 +284,18 @@ class Scanner(object):
             items.append(self.make_item(node, ctx))
             return
         covered = 0
+        first = len(items)
         comp_rest = dict(node.comp)
         for c in sorted(big, key=lambda n: -n.size):
-            self.emit(c, items, privates, ctx)
+            self.emit(c, items, privates, rests, ctx)
             covered += c.size
             for k, v in c.comp.items():
                 comp_rest[k] = comp_rest.get(k, 0) - v
         rest = node.size - covered
         if rest >= self.T:
-            items.append(self.make_item(node, ctx, rest=rest, comp=comp_rest))
+            r = self.make_item(node, ctx, rest=rest, comp=comp_rest)
+            r["listed_separately"] = [i["path"] for i in items[first:]]
+            rests.append(r)
 
     def make_item(self, node, ctx, rest=None, comp=None):
         size = rest if rest is not None else node.size
@@ -471,9 +476,9 @@ def cmd_scan(args):
     t0 = time.time()
     sc = Scanner(rules, args.threshold, args.include_private or ())
     roots = [expand(r) for r in (args.root or [HOME])]
-    items, privates = [], []
+    items, privates, rests = [], [], []
     for r in roots:
-        sc.emit(sc.scan_root(r), items, privates)
+        sc.emit(sc.scan_root(r), items, privates, rests)
 
     apps = None
     if not args.no_apps and os.path.isdir("/Applications"):
@@ -495,14 +500,13 @@ def cmd_scan(args):
 
     opened = [] if args.no_inuse else open_paths()
     for it in items:
-        if it.get("partial"):
-            continue
         u = users_of(expand(it["path"]), opened)
         if u:
             it["in_use_by"] = u
     items.sort(key=lambda i: -i["bytes"])
     for n, it in enumerate(items, 1):
         it["id"] = n
+    rests.sort(key=lambda i: -i["bytes"])
 
     ask = rules.get("private_ask_gb", 20)
     priv = [{"path": tilde(p.path), "size_gb": gb(p.size), "bytes": p.size,
@@ -511,7 +515,7 @@ def cmd_scan(args):
             for p in sorted(privates, key=lambda n: -n.size)]
 
     totals = {}
-    for it in items:
+    for it in items + rests:
         totals[it["category"]] = totals.get(it["category"], 0) + it["bytes"]
     if priv:
         totals["private"] = sum(p["bytes"] for p in priv)
@@ -535,6 +539,7 @@ def cmd_scan(args):
         },
         "totals_gb": {k: gb(v) for k, v in sorted(totals.items(), key=lambda kv: -kv[1])},
         "items": items,
+        "rest": rests,
         "private": priv,
         "applications": apps,
         "duplicates": [] if args.no_dups else find_duplicates(sc.bigfiles),
@@ -586,6 +591,11 @@ def print_summary(rep, out, top):
         print("%d. %.1fGB  [%s] %s  %s%s" % (
             it["id"], it["size_gb"], CATEGORY_NAMES.get(it["category"], it["category"]),
             it["path"], it["label"], ("  （" + "；".join(extra) + "）") if extra else ""))
+    if rep.get("rest"):
+        print("\n## 零散小项合计（只展示，没有编号，不能整个删除）")
+        for it in rep["rest"]:
+            print("- %.1fGB  %s 下没有单独列出的部分（%s）" % (
+                it["size_gb"], it["path"], CATEGORY_NAMES.get(it["category"], it["category"])))
     if rep["private"]:
         print("\n## 私人目录（只统计了大小）")
         for p in rep["private"]:
@@ -620,7 +630,8 @@ def cmd_diff(args):
     old, new = json.load(open(old_f, encoding="utf-8")), json.load(open(new_f, encoding="utf-8"))
 
     def index(rep):
-        m = {i["path"] + ("#rest" if i.get("partial") else ""): i["bytes"] for i in rep["items"]}
+        m = {i["path"] + ("#rest" if i.get("partial") else ""): i["bytes"]
+             for i in rep["items"] + rep.get("rest", [])}
         for p in rep.get("private", []):
             m[p["path"]] = p["bytes"]
         return m
@@ -664,31 +675,95 @@ def refuse_reason(path, rules, allow_private):
             p = expand(p)
             if real == p or real.startswith(p + os.sep):
                 return "在私人目录里，需要用户明确同意后加 --allow-private"
+            if p.startswith(real + os.sep):
+                return "里面有私人目录 %s，不能整个删除" % tilde(p)
     return None
+
+
+SIZE_SLACK = 0.10          # 实际大小比扫描时多出这个比例（且超过 SIZE_SLACK_MIN）就拒绝
+SIZE_SLACK_MIN = 200 * MB
+
+
+def load_latest():
+    p = os.path.join(STATE_DIR, "latest.json")
+    try:
+        with open(p, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def _key(p):
+    # macOS 默认文件系统不区分大小写，~/.Cache 和 ~/.cache 是同一个目录
+    p = os.path.normpath(p)
+    return p.lower() if sys.platform == "darwin" else p
+
+
+def report_reason(path, rep):
+    """对照最近一次扫描报告检查：合计行、上级目录。返回 (拒绝原因, 报告里的条目)。"""
+    items = [i for i in rep.get("items", []) if not i.get("partial")]
+    rests = rep.get("rest", []) + [i for i in rep.get("items", []) if i.get("partial")]
+    k = _key(path)
+    for r in rests:
+        if _key(expand(r["path"])) == k:
+            return ("这是「零散小项合计」，只统计了目录里没单独列出的部分，"
+                    "路径却是整个目录；要清理请先列出具体子路径让用户逐项确认"), None
+    pref = k.rstrip(os.sep) + os.sep
+    inside = [i for i in items if _key(expand(i["path"])).startswith(pref)
+              and os.path.lexists(expand(i["path"]))]
+    if inside:
+        return "会连带删除单独列出的条目 %s，请只删用户点名的那几项" % "、".join(
+            "%d 号 %s" % (i["id"], i["path"]) for i in inside[:5]), None
+    for i in items:
+        if _key(expand(i["path"])) == k:
+            return None, i
+    return None, None
 
 
 def cmd_delete(args):
     rules = load_rules(args.rules)
     if not args.confirm or not args.confirm.strip():
         sys.exit("拒绝：必须用 --confirm 写明用户的确认原话（比如“删 2 3 5”）")
+    rep = load_latest()
+    targets = list(args.paths)
+    if args.id:
+        if not rep:
+            sys.exit("拒绝：找不到扫描报告，先跑 scan 再按编号删除")
+        by_id = {i["id"]: i for i in rep.get("items", []) if "id" in i and not i.get("partial")}
+        for n in args.id:
+            if n not in by_id:
+                sys.exit("拒绝：最近一次扫描里没有可删除的 %d 号条目" % n)
+            targets.append(by_id[n]["path"])
+    if not targets:
+        sys.exit("拒绝：没有指定要删除的路径或编号")
+    if rep is None:
+        print("提醒：找不到扫描报告（%s），无法核对路径是否会连带删除别的条目。" % tilde(
+            os.path.join(STATE_DIR, "latest.json")))
     opened = open_paths()
     plan, bad = [], False
     sc = Scanner(rules)
-    for raw in args.paths:
+    for raw in targets:
         path = os.path.abspath(expand(raw))
         why = refuse_reason(path, rules, args.allow_private)
+        item = None
+        if not why and rep:
+            why, item = report_reason(os.path.realpath(path), rep)
         users = [] if why else users_of(os.path.realpath(path), opened)
         if not why and users and not args.force_in_use:
             why = "正在被使用（%s），先关掉相关程序" % "、".join(users)
+        if not why:
+            if os.path.islink(path) or os.path.isfile(path):
+                size = 0 if os.path.islink(path) else os.lstat(path).st_blocks * 512
+            else:
+                sc.dev = os.lstat(path).st_dev
+                size = sc.sum_tree(Node(path), private=True).size
+            if item and size > item["bytes"] * (1 + SIZE_SLACK) and size - item["bytes"] > SIZE_SLACK_MIN:
+                why = "现在有 %.1fGB，扫描时是 %.1fGB，内容变了；重新扫描并让用户确认" % (
+                    size / GB, item["bytes"] / GB)
         if why:
             print("拒绝  %s：%s" % (tilde(path), why))
             bad = True
             continue
-        if os.path.islink(path) or os.path.isfile(path):
-            size = 0 if os.path.islink(path) else os.lstat(path).st_blocks * 512
-        else:
-            sc.dev = os.lstat(path).st_dev
-            size = sc.sum_tree(Node(path), private=True).size
         plan.append((path, size))
     if bad:
         sys.exit("有路径被拒绝，一个都没有删。修正后重试。")
@@ -755,7 +830,9 @@ def main():
     d.add_argument("--min-gb", type=float, default=1.0)
     d.set_defaults(fn=cmd_diff)
     x = sub.add_parser("delete", help="带安全检查的删除")
-    x.add_argument("paths", nargs="+")
+    x.add_argument("paths", nargs="*", help="要删除的路径；优先用 --id")
+    x.add_argument("--id", type=int, nargs="+", action="extend", metavar="N",
+                   help="按最近一次扫描的编号删除，如 --id 1 3 5")
     x.add_argument("--confirm", required=True, help="用户确认的原话")
     x.add_argument("--dry-run", action="store_true")
     x.add_argument("--allow-private", action="store_true")

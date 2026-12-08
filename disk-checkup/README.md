@@ -27,7 +27,7 @@ cp -r disk-checkup ~/.claude/skills/
 python3 scripts/checkup.py scan       # 只读扫描，约 5 分钟
 python3 scripts/checkup.py diff       # 对比最近两次扫描
 python3 scripts/checkup.py history    # 历史记录
-python3 scripts/checkup.py delete <路径> --confirm "确认原话" --dry-run
+python3 scripts/checkup.py delete --id 1 3 --confirm "确认原话" --dry-run
 ```
 
 报告和历史存在 `~/.disk-checkup/`。
@@ -38,7 +38,14 @@ python3 scripts/checkup.py delete <路径> --confirm "确认原话" --dry-run
 - `~/Movies` 和 `~/Documents` 默认是私人目录：只统计大小，不读文件名。可在 `scripts/rules.json` 里改
 - 归类看文件内容的构成，不看文件夹名。名字叫 model 但里面是视频的目录会被标出来
 - 删除必须带 `--confirm`，并拒绝：个人目录外的路径、顶层系统文件夹、私人目录、正在被进程使用的路径
+- 删除会对照最近一次扫描报告：「零散小项合计」只展示、没有编号，删不了；会连带删掉其他单列条目的上级目录、比扫描时明显变大的条目也会被拒绝
 - 删除不进废纸篓，每一笔都写进历史
+
+## 测试
+
+```bash
+python3 -m unittest discover -s tests
+```
 
 ## 自定义
 
