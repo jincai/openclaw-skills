@@ -17,7 +17,7 @@ description: 磁盘体检：弄清 Mac 硬盘被什么占了，并在用户逐�
 python3 $CK scan            # 约 5 分钟，放后台跑；输出一页摘要
 ```
 
-完整报告在 `~/.disk-checkup/latest.json`。摘要只列最大的 30 项，做判断前要读 JSON 里的 `items`、`private`、`duplicates`、`archives_with_extracted`、`installers`。
+完整报告在 `~/.disk-checkup/latest.json`。摘要只列最大的 30 项，做判断前要读 JSON 里的 `items`、`rest`、`private`、`duplicates`、`archives_with_extracted`、`installers`。
 
 ### 2. 打开看内容，不信文件夹名
 
@@ -52,19 +52,24 @@ python3 $CK scan            # 约 5 分钟，放后台跑；输出一页摘要
 - 说清楚哪些是你确认过内容的，哪些只是按规则推测的
 - 估算和实测分开。没清之前说「预计」，清完报实际腾出的数字，两者不一致要解释原因
 - 告诉用户回编号即可，例如「删 1 2 5」
+- 编号只用 `items` 里的 `id`。`rest`（零散小项合计）只能作为说明列出，不给编号：它的 `path` 是整个父目录，删它会连同单独列出的条目一起删。用户想清理其中一部分，先进去找出具体的子路径，单独列出来再让用户确认
 
 用户追问某一条（具体是什么模型、放在哪、什么时候下的）就再进去查，查完再答。
 
 ### 5. 只删点名的
 
 ```bash
-python3 $CK delete <路径>... --confirm "用户的原话" --dry-run   # 先预演
-python3 $CK delete <路径>... --confirm "用户的原话"
+python3 $CK delete --id 1 2 5 --confirm "用户的原话" --dry-run   # 先预演
+python3 $CK delete --id 1 2 5 --confirm "用户的原话"
+python3 $CK delete <路径>... --confirm "用户的原话"              # 你逐项列出、用户确认过的子路径
 ```
+
+- 清单里的条目用 `--id`，脚本按最近一次扫描报告找回原路径，不要自己把编号转成路径
+- 预演显示的大小和清单上的数字对不上时，停下来查原因，不要直接执行
 
 - 没有用户针对具体条目的确认，不删任何东西。「都清了吧」这种含糊的话要先列出将要删的条目再确认一次
 - 用户的话有歧义时按保守的理解执行，并说明你是怎么理解的
-- 脚本会拒绝：个人目录外的路径、顶层系统文件夹、`~/Library` 的一级目录、私人目录、正在被使用的路径。被拒绝就停下来告诉用户原因，不要绕过去
+- 脚本会拒绝：个人目录外的路径、顶层系统文件夹、`~/Library` 的一级目录、私人目录、正在被使用的路径；还会对照最近一次扫描报告，拒绝零散小项合计的路径、会连带删掉其他单列条目的上级目录，以及比扫描时明显变大的条目。被拒绝就停下来告诉用户原因，不要绕过去
 - 删除不进废纸篓、不能恢复，这一点每次都要告诉用户
 - 用 `clean_cmd` 清理的条目直接运行那条命令
 
@@ -93,7 +98,8 @@ python3 $CK scan --threshold 0.5 --top 50    # 更细的粒度
 
 ## 报告字段
 
-- `items[]`：`id`、`path`、`size_gb`、`category`、`label`、`newest_write`、`files`、`composition`、`top_files`、`in_use_by`、`clean_cmd`、`notes`；`partial` 为真表示这是某个目录下零散小项的合计
+- `items[]`：`id`、`path`、`size_gb`、`category`、`label`、`newest_write`、`files`、`composition`、`top_files`、`in_use_by`、`clean_cmd`、`notes`
+- `rest[]`：某个目录下没单独列出的零散小项合计，只展示，没有 `id`，不能整个删除。`path` 是父目录，`listed_separately` 是这个目录下已经单独列出的条目
 - `private[]`：私人目录的大小
 - `applications`：`/Applications` 的总量和超过 2GB 的应用
 - `duplicates[]`：疑似相同的大文件（按大小和首、中、尾各 1MB 判断，删前要再确认）
