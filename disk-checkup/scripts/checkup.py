@@ -675,6 +675,8 @@ def refuse_reason(path, rules, allow_private):
             p = expand(p)
             if real == p or real.startswith(p + os.sep):
                 return "在私人目录里，需要用户明确同意后加 --allow-private"
+            if p.startswith(real + os.sep):
+                return "里面有私人目录 %s，不能整个删除" % tilde(p)
     return None
 
 
@@ -691,21 +693,29 @@ def load_latest():
         return None
 
 
+def _key(p):
+    # macOS 默认文件系统不区分大小写，~/.Cache 和 ~/.cache 是同一个目录
+    p = os.path.normpath(p)
+    return p.lower() if sys.platform == "darwin" else p
+
+
 def report_reason(path, rep):
     """对照最近一次扫描报告检查：合计行、上级目录。返回 (拒绝原因, 报告里的条目)。"""
     items = [i for i in rep.get("items", []) if not i.get("partial")]
     rests = rep.get("rest", []) + [i for i in rep.get("items", []) if i.get("partial")]
+    k = _key(path)
     for r in rests:
-        if expand(r["path"]) == path:
+        if _key(expand(r["path"])) == k:
             return ("这是「零散小项合计」，只统计了目录里没单独列出的部分，"
                     "路径却是整个目录；要清理请先列出具体子路径让用户逐项确认"), None
-    pref = path.rstrip(os.sep) + os.sep
-    inside = [i for i in items if expand(i["path"]).startswith(pref)]
+    pref = k.rstrip(os.sep) + os.sep
+    inside = [i for i in items if _key(expand(i["path"])).startswith(pref)
+              and os.path.lexists(expand(i["path"]))]
     if inside:
         return "会连带删除单独列出的条目 %s，请只删用户点名的那几项" % "、".join(
             "%d 号 %s" % (i["id"], i["path"]) for i in inside[:5]), None
     for i in items:
-        if expand(i["path"]) == path:
+        if _key(expand(i["path"])) == k:
             return None, i
     return None, None
 

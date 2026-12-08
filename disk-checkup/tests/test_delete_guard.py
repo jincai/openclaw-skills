@@ -74,6 +74,26 @@ class DeleteGuardTest(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.home, ".cache", "huggingface", "hub")))
         self.assertTrue(os.path.isdir(os.path.join(self.home, ".cache", "misc0")))
 
+    def test_ancestor_of_deleted_item_allowed(self):
+        # 单列条目已经删掉以后，它不应再挡住对上级目录的操作
+        rep = self.scan()
+        self.assertEqual(self.run_ck("delete", "--id", str(rep["items"][0]["id"]), "--confirm", "删 1").returncode, 0)
+        r = self.run_ck("delete", os.path.join(self.home, ".cache", "huggingface"), "--confirm", "删", "--dry-run")
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_ancestor_of_private_dir_refused(self):
+        os.makedirs(os.path.join(self.home, "work", "secret"))
+        rules = os.path.join(self.tmp, "rules.json")
+        with open(os.path.join(os.path.dirname(CK), "rules.json"), encoding="utf-8") as f:
+            data = json.load(f)
+        data["private_dirs"] = ["~/work/secret"]
+        with open(rules, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        r = self.run_ck("delete", os.path.join(self.home, "work"), "--confirm", "删", "--rules", rules)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("私人目录", r.stdout)
+        self.assertTrue(os.path.isdir(os.path.join(self.home, "work", "secret")))
+
     def test_unknown_id_refused(self):
         self.scan()
         r = self.run_ck("delete", "--id", "99", "--confirm", "删 99")
